@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DyeSmart</title><style>
+:root{--teal:#0b6e75;--indigo:#27306b;--bg:#f3f5f7;--line:#d8dee6}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:#1c2433;line-height:1.5}
+header{background:var(--indigo);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;border-bottom:6px solid var(--teal)}
+header a{color:#fff;text-decoration:none}
+.brand{font:700 1.5rem Georgia,serif}
+nav{display:flex;gap:4px}
+nav a{padding:10px 12px;border-radius:6px}
+nav a.on{background:var(--teal)}
+main{max-width:960px;margin:auto;padding:16px}
+h1,h2{color:var(--indigo);line-height:1.2}
+.panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+label{display:block;font-weight:600;font-size:.9rem}
+input,select{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px;border:1px solid var(--line);border-radius:6px;font-size:16px;background:#fff}
+button,.btn{display:inline-block;min-height:44px;padding:10px 18px;border:0;border-radius:6px;background:var(--teal);color:#fff;font-size:1rem;cursor:pointer;text-decoration:none}
+:focus-visible{outline:3px solid #e0a100;outline-offset:2px}
+.swatches{display:flex;gap:8px;overflow-x:auto;padding:12px 0}
+.swatches button{background:#fff;color:#1c2433;border:1px solid var(--line);padding:6px;min-width:84px;font-size:.8rem}
+.swatches span,.chip{display:block;height:44px;border-radius:4px}
+.shade{height:110px;border-radius:8px;border:1px solid var(--line)}
+.scroll{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:10px;margin:12px 0}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.total{font-size:1.6rem;font-weight:700;color:var(--teal)}
+.row{display:grid;grid-template-columns:2fr 1fr;gap:8px;margin-bottom:8px}
+.note,.hint{font-size:.85rem;color:#596273}
+.hidden{display:none}
+</style></head><body>
+<header><a class="brand" href="#home">DyeSmart</a><nav><a href="#home">Calculator</a><a href="#recipes">Recipes</a><a href="#costing">Prices</a></nav></header>
+<main><section data-view="home">
+<h1>Find a shade, get its recipe and cost</h1>
+<section class="panel">
+<label>Shade name<input id="q" list="names" placeholder="e.g. Mauve, Dark Chino, Navy"></label><datalist id="names"></datalist>
+<div id="swatches" class="swatches"></div>
+<div class="grid">
+<label>Fabric quality<input id="fabric" value="100% cotton single jersey"></label>
+<label>Quantity<input id="qty" type="number" min="0" step="any" value="100"></label>
+<label>Unit<select id="unit"><option value="kg">kg</option><option value="m">meters</option></select></label>
+<label class="m">GSM (g/m²)<input id="gsm" type="number" value="160"></label>
+<label class="m">Width (inches)<input id="width" type="number" value="60"></label>
+<label>Liquor ratio 1:<input id="lr" type="number" min="1" value="10"></label>
+<label>Shade colour (for new names)<input id="hex" type="color" value="#915f6d"></label>
+</div>
+<p class="hint">Currency: PKR</p>
+<button id="go">Calculate recipe</button>
+</section>
+<section id="result" aria-live="polite"></section>
+</section><section data-view="recipes">
+<h1>Recipe library</h1>
+<section class="panel grid"><label>Search<input id="search" placeholder="Name, design no. or dye"></label>
+<label>Fabric quality<select id="filter"></select></label></section>
+<div class="scroll"><table><thead><tr><th>Shade</th><th>Design no.</th><th>Fabric</th><th>Dyes (% owf)</th><th>PKR per kg fabric</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<section class="panel"><h2>Add a recipe</h2>
+<div class="grid"><label>Shade name<input id="n"></label><label>Design no.<input id="code"></label><label>Fabric quality<input id="f" value="Cotton"></label><label>Colour<input id="c" type="color" value="#7a7a5a"></label></div>
+<div id="dyeRows"></div>
+<button id="save">Save recipe</button><p id="msg" role="status"></p></section>
+</section><section data-view="costing">
+<h1>Chemical price list</h1>
+<p>Change a price and it saves on this device. All costs update with it.</p>
+<div class="scroll"><table><thead><tr><th>Dye or chemical</th><th>PKR per kg</th></tr></thead><tbody id="prices"></tbody></table></div>
+<button id="reset">Restore sample prices</button><p id="pmsg" role="status"></p>
+</section><p class="note">Sample recipes and prices only. Confirm every shade with a lab dip and your supplier's data sheet before bulk dyeing.</p></main>
+<script>
+/* ===== DATA: edit or add here ===== */
+// Sample prices, PKR per kg
+const PRICES={"Olive T":2400,"Yellow 3RT":1900,"Brown BR":2100,"Green FBB":2800,"Red HFGBN":2300,"G-Yellow One":2000,"Aqua Marine One":3200,"Lt Yellow RGBN":2200,"Red RGB":2100,"Blue BB":2500,"Nova Atlantic ECNC":2900,"Avitera Lt Red SE":3800,"Nova Marigold CNC":2700,"Salt":45,"Soda Ash":150,"Sequestering Agent":450,"Wetting Agent":500,"Soaping Agent":600};
+// [name, design no, colour, {dye: % on weight of fabric}]  -- SAMPLE values
+const SHADES=[
+["Mauve","","#915f6d",{"Red RGB":0.62,"Blue BB":0.28,"Lt Yellow RGBN":0.18}],
+["Dark Chino","602","#8a7555",{"Yellow 3RT":1.1,"Brown BR":0.6,"Olive T":0.45}],
+["Green Khaki","123","#7c7a50",{"Olive T":1.2,"G-Yellow One":0.4,"Brown BR":0.15}],
+["Hayes Brown","424","#6b4a36",{"Brown BR":2.2,"Yellow 3RT":0.5,"Blue BB":0.2}],
+["Kombu","","#3f4a32",{"Olive T":2.4,"Green FBB":0.6,"Brown BR":0.4}],
+["Beach Wood","740","#a58d73",{"Brown BR":0.45,"Yellow 3RT":0.3,"Blue BB":0.08}],
+["Chino","477","#b59f76",{"Yellow 3RT":0.55,"Brown BR":0.2,"Olive T":0.12}],
+["Light Sage","665","#b4bea0",{"Olive T":0.22,"Lt Yellow RGBN":0.1,"Aqua Marine One":0.05}],
+["Mint","","#a8d8c0",{"Aqua Marine One":0.18,"Lt Yellow RGBN":0.12}],
+["Olive","","#6f6b2e",{"Olive T":2,"Yellow 3RT":0.35}],
+["Pink","","#e9a3b4",{"Avitera Lt Red SE":0.25,"Lt Yellow RGBN":0.03}],
+["Navy","","#1f2a4d",{"Nova Atlantic ECNC":3.5,"Red RGB":0.6,"Nova Marigold CNC":0.25}],
+["Orla","","#c9b9a6",{"Lt Yellow RGBN":0.15,"Red RGB":0.07,"Blue BB":0.05}],
+["Amy Autumn","","#a85a32",{"Nova Marigold CNC":1.4,"Red HFGBN":0.7,"Brown BR":0.5}]
+].map(([name,code,hex,dyes])=>({name,code,hex,dyes,fabric:"Cotton"}));
+const WORDS={red:"#b3262d",yellow:"#e3bd27",blue:"#2456a6",green:"#3f8a4f",brown:"#70472f",pink:"#e9a3b4",purple:"#6e4b85",orange:"#d9702b",beige:"#cbb690",maroon:"#6d1f2c",teal:"#11757a",khaki:"#8d8457",sage:"#a9b494",rust:"#a8492a",grey:"#8a8a8a",black:"#1b1b1b"};
+
+/* ===== HELPERS ===== */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+const prices=()=>({...PRICES,...load("ds_prices",{})});
+const all=()=>[...SHADES,...load("ds_custom",[])];
+const money=n=>"PKR "+n.toLocaleString("en-PK",{maximumFractionDigits:2});
+
+/* ===== CALCULATION ===== */
+function calc(s,kg,lr){
+  const depth=Object.values(s.dyes).reduce((a,b)=>a+b,0);
+  const [salt,soda]=depth<0.5?[20,10]:depth<2?[40,15]:depth<4?[60,20]:[80,20];
+  const water=kg*lr, p=prices();
+  const items=Object.entries(s.dyes).map(([n,pct])=>[n,pct+"% owf",kg*pct*10]);
+  [["Salt",salt],["Soda Ash",soda],["Sequestering Agent",1],["Wetting Agent",0.5],["Soaping Agent",1]]
+    .forEach(([n,gl])=>items.push([n,gl+" g/L",gl*water]));
+  const rows=items.map(([name,ratio,g])=>({name,ratio,g,cost:g/1000*(p[name]||0)}));
+  return {rows,water,salt,soda,total:rows.reduce((a,r)=>a+r.cost,0)};
+}
+// Estimate: blend the two closest saved sample shades, weighted by RGB distance
+function estimate(name,hex){
+  const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+  const dist=h=>Math.hypot(...rgb(h).map((v,i)=>v-rgb(hex)[i]));
+  const near=[...SHADES].sort((a,b)=>dist(a.hex)-dist(b.hex)).slice(0,2);
+  const w=near.map(s=>1/(dist(s.hex)+1)), sum=w[0]+w[1], dyes={};
+  near.forEach((s,i)=>Object.entries(s.dyes).forEach(([d,v])=>dyes[d]=+((dyes[d]||0)+v*w[i]/sum).toFixed(3)));
+  return {name,hex,dyes,note:"Estimated from "+near.map(s=>s.name).join(" and ")+". This is a starting point for a lab dip, not a matched recipe."};
+}
+
+/* ===== PAGES ===== */
+function home(){
+  $("names").innerHTML=all().map(s=>`<option value="${esc(s.name)}">`).join("");
+  $("swatches").innerHTML=all().map(s=>`<button type="button" data-n="${esc(s.name)}"><span style="background:${esc(s.hex)}"></span>${esc(s.name)}</button>`).join("");
+  const unit=()=>document.querySelectorAll(".m").forEach(e=>e.classList.toggle("hidden",$("unit").value!=="m"));
+  function run(){
+    const name=$("q").value.trim(), out=$("result");
+    const say=t=>out.innerHTML=`<p class="panel">${t}</p>`;
+    if(!name) return say("Type a shade name or tap a colour.");
+    let kg=+$("qty").value; const lr=+$("lr").value;
+    if($("unit").value==="m") kg=kg*$("gsm").value*$("width").value*0.0254/1000;
+    if(!(kg>0&&lr>0)) return say("Enter a quantity and liquor ratio above zero.");
+    let s=all().find(x=>x.name.toLowerCase()===name.toLowerCase()||(x.code&&x.code===name));
+    if(!s){
+      const word=name.toLowerCase().split(/\s+/).find(w=>WORDS[w]);
+      if(word) $("hex").value=WORDS[word];
+      s=estimate(name,$("hex").value);
+    }else $("hex").value=s.hex;
+    const r=calc(s,kg,lr);
+    out.innerHTML=`<article class="panel"><div class="shade" style="background:${esc(s.hex)}"></div>
+<h2>${esc(s.name)} ${esc(s.code||"")}</h2>
+<p>${esc($("fabric").value)}, ${kg.toFixed(2)} kg, ${r.water.toFixed(0)} L liquor</p>
+${s.note?`<p><strong>${esc(s.note)}</strong> Check the colour box above; for a new name, change the shade colour and calculate again.</p>`:""}
+<div class="scroll"><table><tr><th>Dye / chemical</th><th>Ratio</th><th>Quantity</th><th>Cost</th></tr>
+${r.rows.map(x=>`<tr><td>${esc(x.name)}</td><td>${x.ratio}</td><td>${x.g>=1000?(x.g/1000).toFixed(2)+" kg":x.g.toFixed(1)+" g"}</td><td>${money(x.cost)}</td></tr>`).join("")}</table></div>
+<p class="total">${money(r.total)}</p><p>${money(r.total/kg)} per kg of fabric (dyes and chemicals only)</p>
+<h2>Dyeing process (reactive, cotton)</h2><ol>
+<li>Start with pre-treated (scoured or bleached) fabric.</li>
+<li>Fill ${r.water.toFixed(0)} L water at 30–40 °C. Add wetting and sequestering agents, load fabric, run 10 min.</li>
+<li>Dissolve dyes separately in warm water, filter, and dose over 20 min.</li>
+<li>Add salt (${r.salt} g/L) in 2–3 portions over 20–30 min.</li>
+<li>Raise to 60 °C at about 1 °C per minute and run 15 min.</li>
+<li>Dose dissolved soda ash (${r.soda} g/L) gradually over 20 min.</li>
+<li>Fix at 60 °C for 45–60 min, then compare with the standard.</li>
+<li>Drain, rinse, neutralise, soap at 95 °C for 10 min, rinse again, soften and dry.</li></ol>
+<p class="hint">Temperature differs between dye classes; follow the data sheet. Wear gloves, goggles and a dust mask.</p></article>`;
+  }
+  $("swatches").onclick=e=>{const b=e.target.closest("button");if(b){$("q").value=b.dataset.n;run();$("result").scrollIntoView()}};
+  $("unit").onchange=unit; unit();
+  $("go").onclick=run;
+  $("q").onkeydown=e=>{if(e.key==="Enter")run()};
+  const pre=new URLSearchParams(location.search).get("shade");
+  if(pre){$("q").value=pre;run()}
+}
+
+function recipes(){
+  const table=()=>{
+    const q=$("search").value.toLowerCase(), f=$("filter").value;
+    const list=all().filter(s=>(!f||s.fabric===f)&&[s.name,s.code,...Object.keys(s.dyes)].join(" ").toLowerCase().includes(q));
+    $("rows").innerHTML=list.map(s=>`<tr><td><span class="chip" style="background:${esc(s.hex)}"></span><a href="#s=${encodeURIComponent(s.name)}">${esc(s.name)}</a></td><td>${esc(s.code||"-")}</td><td>${esc(s.fabric)}</td>
+<td>${Object.entries(s.dyes).map(([d,v])=>esc(d)+" "+v+"%").join("<br>")}</td><td>${money(calc(s,1,10).total)}</td>
+<td>${SHADES.includes(s)?"":`<button data-del="${esc(s.name)}">Delete</button>`}</td></tr>`).join("")||'<tr><td colspan="6">No recipe matches. Clear the search or add it below.</td></tr>';
+  };
+  const filters=()=>$("filter").innerHTML='<option value="">All fabrics</option>'+[...new Set(all().map(s=>s.fabric))].map(f=>`<option>${esc(f)}</option>`).join("");
+  const opts=Object.keys(PRICES).slice(0,13).map(d=>`<option>${d}</option>`).join("");
+  $("dyeRows").innerHTML=[1,2,3,4].map(i=>`<div class="row"><label>Dye ${i}<select><option value="">None</option>${opts}</select></label><label>% owf<input type="number" min="0" step="any"></label></div>`).join("");
+  $("search").oninput=$("filter").onchange=table;
+  $("rows").onclick=e=>{const n=e.target.dataset.del;if(n&&e.target.textContent==="Delete"){e.target.textContent="Tap to confirm";return}
+    if(n){store("ds_custom",load("ds_custom",[]).filter(s=>s.name!==n));filters();table()}};
+  $("save").onclick=()=>{
+    const name=$("n").value.trim(), dyes={};
+    document.querySelectorAll(".row").forEach(r=>{const d=r.querySelector("select").value,v=+r.querySelector("input").value;if(d&&v>0)dyes[d]=(dyes[d]||0)+v});
+    if(!name||!Object.keys(dyes).length) return $("msg").textContent="Enter a shade name and at least one dye with its %.";
+    if(all().some(s=>s.name.toLowerCase()===name.toLowerCase())) return $("msg").textContent="That name already exists. Use a different one.";
+    const ok=store("ds_custom",[...load("ds_custom",[]),{name,code:$("code").value.trim(),fabric:$("f").value.trim()||"Cotton",hex:$("c").value,dyes}]);
+    $("msg").textContent=ok?"Recipe saved.":"This browser blocked saving.";
+    filters();table();
+  };
+  filters();table();
+}
+
+function costing(){
+  const draw=()=>$("prices").innerHTML=Object.entries(prices()).map(([n,v])=>`<tr><td>${n}</td><td><input type="number" min="0" step="any" data-n="${n}" value="${v}" aria-label="${n} price"></td></tr>`).join("");
+  $("prices").oninput=e=>{const v=e.target.value;if(v===""||+v<0)return;
+    $("pmsg").textContent=store("ds_prices",{...load("ds_prices",{}),[e.target.dataset.n]:+v})?"Price saved.":"This browser blocked saving."};
+  $("reset").onclick=()=>{store("ds_prices",{});draw();$("pmsg").textContent="Sample prices restored."};
+  draw();
+}
+
+
+home();recipes();costing();
+function route(){
+  const h=location.hash.slice(1), pick=h.startsWith("s=")?decodeURIComponent(h.slice(2)):null;
+  const page=["recipes","costing"].includes(h)?h:"home";
+  document.querySelectorAll("section[data-view]").forEach(v=>v.classList.toggle("hidden",v.dataset.view!==page));
+  document.querySelectorAll("nav a").forEach(a=>a.classList.toggle("on",a.hash==="#"+page));
+  if(page==="recipes") $("search").oninput();
+  if(page==="home"){
+    home();
+    if(pick) $("q").value=pick;
+    if(pick||$("result").innerHTML) $("go").click();
+  }
+}
+onhashchange=route;route();
+</script></body></html>
